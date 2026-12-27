@@ -1,0 +1,28 @@
+# ==========================================================================
+# RELAY LIGHTHOUSE: deny all access to data/
+# ==========================================================================
+# This directory holds lighthouse.sqlite and its WAL sidecars. A GET for the
+# database would dump the public registry plus any future columns. Apache
+# honours this file; nginx needs the rules in nginx.conf.example.
+#
+# This file is tracked in git. setup_lighthouse.php also writes it, so a hub
+# that predates the tracked copy is covered after install.
+
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>
+
+<FilesMatch ".*">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

@@ -103,27 +103,26 @@ DirectoryIndex index.html
 # domain; a mistake locks users out of every subdomain. Add it only once you
 # are certain every subdomain is HTTPS-capable:
 #     Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+# CSP allows inline script/style because index.html still carries both. It
+# still blocks framing, unexpected plugins, and mixed content.
 <IfModule mod_headers.c>
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "no-referrer"
     Header always set X-Frame-Options "DENY"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 </IfModule>
 
 # --------------------------------------------------------------------------
 # 9. The setup script is an installation step, not a page
 # --------------------------------------------------------------------------
-# setup_lighthouse.php carries its own run-once guard (it answers 409 once
-# data/lighthouse.sqlite exists) and its own note telling you to delete it.
-#
-# The recommended flow on DirectAdmin is: upload everything, open
-#   https://emptyhub.my.id/setup_lighthouse.php
-# once, then DELETE the file. Deleting is stronger than blocking, because it
-# removes the code as well as the route.
-#
-# If you would rather not have it reachable at all, uncomment the two lines
-# below, run the setup first, then clear them - or run it from the
-# DirectAdmin terminal with:  php setup_lighthouse.php
-#
-#<Files "setup_lighthouse.php">
-#    Require all denied
-#</Files>
+# setup_lighthouse.php refuses non-CLI requests and refuses to run twice.
+# Deny it over HTTP as well, then delete the file after install.
+<Files "setup_lighthouse.php">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</Files>

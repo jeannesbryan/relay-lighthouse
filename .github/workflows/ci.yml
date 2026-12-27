@@ -14,7 +14,8 @@ name: CI
 #   - PDO's SQLite driver uses native prepares, so an unknown column is raised by
 #     prepare(), not execute(). A try block around execute() alone catches
 #     nothing.
-# tests/version_test.php pins both. This workflow runs it.
+# tests/version_test.php pins both. tests/hub_test.php pins attestation, kill,
+# HTTPS, payload limits and unknown actions. This workflow runs both.
 
 on:
   push:
@@ -78,6 +79,9 @@ jobs:
 
       - name: Version reporting (validation, migration, fleet tally)
         run: php tests/version_test.php
+
+      - name: Hub controls (attest, kill, limits, HTTPS)
+        run: php tests/hub_test.php
 
       - name: Confirm the test run left no database behind
         run: |

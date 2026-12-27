@@ -1,16 +1,12 @@
 <?php
-require_once __DIR__ . '/core/security.php';
-ob_start(); // Taktik pembersihan output agar JSON murni
-// This is a public, unauthenticated node directory API: it uses no cookies and
-// returns no per-user data, so a wildcard origin does not enable CSRF or data
-// theft here - CORS only constrains browsers, and nodes call it server-to-server
-// where CORS does not apply at all. Restrict it if you want to limit which
-// sites may read the directory from a browser.
-header("Access-Control-Allow-Origin: *");
-header("Access-Control-Allow-Methods: POST, OPTIONS");
-header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With");
-header("Content-Type: application/json; charset=UTF-8");
+require_once __DIR__ . '/core/lighthouse.php';
+ob_start();
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Methods: POST, OPTIONS');
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With');
+header('Content-Type: application/json; charset=UTF-8');
 date_default_timezone_set('UTC');
+lighthouse_require_https(true);
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(200); exit; }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -19,95 +15,76 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 $user_ip = relay_client_ip();
 
-$raw_payload = file_get_contents('php://input');
+try {
+    $db = lighthouse_db();
+    if (!$db) {
+        ob_end_clean();
+        http_response_code(503);
+        echo json_encode(['status' => 'error', 'message' => 'Lighthouse is not installed.']);
+        exit;
+    }
+
+    // Rate-limit before JSON parsing, URL normalisation work, and DNS.
+    if (!relay_rate_limit($db, 'lighthouse-register-ip:' . $user_ip, LIGHTHOUSE_IP_PING_LIMIT, 60)) {
+        ob_end_clean();
+        http_response_code(429);
+        echo json_encode(['status' => 'error', 'message' => 'Rate limit exceeded. Tactical shield engaged.']);
+        exit;
+    }
+} catch (PDOException $e) {
+    ob_end_clean();
+    http_response_code(500);
+    error_log('[RELAY] lighthouse register bootstrap failed: ' . $e->getMessage());
+    echo json_encode(['status' => 'error', 'message' => 'Database error.']);
+    exit;
+}
+
+[$raw_payload, $body_error] = lighthouse_read_body();
+if ($body_error !== null) {
+    http_response_code(413);
+    echo json_encode(['status' => 'error', 'message' => $body_error]);
+    exit;
+}
+
 $signal = json_decode($raw_payload, true);
+if (!is_array($signal) || $signal === [] || array_is_list($signal)) {
+    http_response_code(400);
+    echo json_encode(['status' => 'error', 'message' => 'Incomplete data.']);
+    exit;
+}
 
 $action = $signal['action'] ?? 'ping';
-
-if (!$signal || empty($signal['planet_url'])) {
-    http_response_code(400); echo json_encode(['status' => 'error', 'message' => 'Incomplete data.']); exit;
+if (!in_array($action, ['ping', 'kill', 'delist'], true)) {
+    http_response_code(400);
+    echo json_encode(['status' => 'error', 'message' => 'Unknown action.']);
+    exit;
 }
 
-if ($action === 'ping' && empty($signal['station_name'])) {
-    http_response_code(400); echo json_encode(['status' => 'error', 'message' => 'Station name required.']); exit;
+if (empty($signal['planet_url']) || !is_string($signal['planet_url'])) {
+    http_response_code(400);
+    echo json_encode(['status' => 'error', 'message' => 'Incomplete data.']);
+    exit;
 }
 
-$planet_url = rtrim(trim($signal['planet_url']), '/');
-
-// This value is stored and then served to every client that reads the
-// directory, so it has to be a real, externally reachable HTTPS address.
-if (relay_url_is_safe($planet_url) !== true) {
+$planet_url = lighthouse_normalize_planet_url($signal['planet_url']);
+if ($planet_url === null) {
     http_response_code(400);
     echo json_encode(['status' => 'error', 'message' => 'Invalid planet_url.']);
     exit;
 }
 
-// Store the text as given and escape on OUTPUT. Escaping on input bakes the
-// entities into the database, so every consumer then double-escapes and the
-// stored value no longer round-trips.
-$station_name = trim($signal['station_name'] ?? '');
-$station_bio  = trim($signal['station_bio'] ?? '');
-
-// [ V8.0.4 ] Software version reported by the station. This arrives from an
-// unauthenticated endpoint, so it is treated as untrusted: length-capped and
-// restricted to characters that can legitimately appear in a version string.
-// Anything else becomes null, which the directory renders as "not reported"
-// rather than echoing whatever was sent.
-$version = null;
-$version_raw = trim((string) ($signal['version'] ?? ''));
-// Normalise a leading "v" (only when a digit follows, so an arbitrary string
-// starting with the letter is not mangled). The directory renders this with a
-// "v" of its own, so storing "v8.0.4" would display as "vv8.0.4"; and two
-// stations reporting "v8.0.4" and "8.0.4" would otherwise compare as different
-// versions in the fleet tally.
-$version_raw = preg_replace('/^[vV](?=[0-9])/', '', $version_raw);
-if ($version_raw !== ''
-    && strlen($version_raw) <= 32
-    && preg_match('/^[0-9A-Za-z][0-9A-Za-z._+-]*$/', $version_raw)) {
-    $version = $version_raw;
-}
-if (mb_strlen($station_name) > 100) { $station_name = mb_substr($station_name, 0, 100); }
-if (mb_strlen($station_bio) > 500)  { $station_bio  = mb_substr($station_bio, 0, 500); }
-
 try {
-    $db = new PDO('sqlite:' . __DIR__ . '/data/lighthouse.sqlite');
-    $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-    
-    // 🛡️ [ INJEKSI ANTI TABRAKAN DATA (3 DETIK) ]
-    $db->exec('PRAGMA busy_timeout = 3000;');
-
-    // 🛡️ 1. RATE LIMIT
-    // Shares relay_rate_limit() with the node's own inbox. The previous
-    // implementation ran a full-table DELETE on every request and relied on an
-    // upsert syntax that older SQLite builds do not support.
-    if (!relay_rate_limit($db, 'lighthouse-register:' . $user_ip, 5, 60)) {
+    if (!relay_rate_limit($db, 'lighthouse-register-url:' . $planet_url, LIGHTHOUSE_URL_PING_LIMIT, 60)) {
         ob_end_clean();
         http_response_code(429);
-        echo json_encode(['status' => 'error', 'message' => 'Rate limit exceeded. Tactical shield engaged.']); exit;
+        echo json_encode(['status' => 'error', 'message' => 'Rate limit exceeded. Tactical shield engaged.']);
+        exit;
     }
 
+    lighthouse_maybe_sweep($db);
+    lighthouse_ensure_column($db, 'version', 'version TEXT DEFAULT NULL');
+    lighthouse_ensure_column($db, 'attested', 'attested INTEGER DEFAULT 0');
 
-    // 🧹 2. THE SWEEPER (Hapus stasiun mati > 7 hari)
-    $db->exec("DELETE FROM registry WHERE last_seen < datetime('now', '-7 days')");
-
-
-    // 💥 3. THE KILL SIGNAL EXECUTION
-    //
-    // [ V8.0 ] THIS WAS UNAUTHENTICATED.
-    // `kill` deletes a node from the public registry, and the only thing it
-    // was checked against was the subject line in the request body. Any host
-    // that knew the URL could POST {"action":"kill","planet_url":"<any node>"}
-    // and remove somebody else's listing - a censorship and denial-of-service
-    // primitive aimed at the directory itself.
-    //
-    // It now requires an admin token. The config file is deliberately NOT in
-    // the repository: create lighthouse_config.php on the lighthouse
-    // host and put a random string in it.
-    //
-    //     <?php define('LIGHTHOUSE_ADMIN_TOKEN', '<64 random hex chars>');
-    //
-    // If the file is missing, `kill` is DISABLED rather than left open. Nodes
-    // that cannot delist simply stop pinging; the 7-day sweeper removes them.
     if ($action === 'kill') {
         $config_file = __DIR__ . '/lighthouse_config.php';
         $configured_token = null;
@@ -118,7 +95,7 @@ try {
             }
         }
 
-        $supplied_token = (string) ($signal['admin_token'] ?? '');
+        $supplied_token = lighthouse_admin_token_from_request($signal);
 
         if ($configured_token === null || $configured_token === '') {
             error_log('[RELAY][SECURITY] kill refused: no LIGHTHOUSE_ADMIN_TOKEN configured');
@@ -128,7 +105,7 @@ try {
             exit;
         }
 
-        if ($supplied_token === '' || !hash_equals($configured_token, $supplied_token)) {
+        if (!lighthouse_token_equals($configured_token, $supplied_token)) {
             error_log('[RELAY][SECURITY] kill refused: bad or missing admin token from ' . $user_ip);
             ob_end_clean();
             http_response_code(403);
@@ -136,7 +113,7 @@ try {
             exit;
         }
 
-        $stmt_kill = $db->prepare("DELETE FROM registry WHERE planet_url = :url");
+        $stmt_kill = $db->prepare('DELETE FROM registry WHERE planet_url = :url');
         $stmt_kill->execute([':url' => $planet_url]);
 
         ob_end_clean();
@@ -144,58 +121,102 @@ try {
         echo json_encode([
             'status' => 'success',
             'message' => 'Node vaporized from directory.',
-            'url' => htmlspecialchars($planet_url, ENT_QUOTES, 'UTF-8'),
+            'url' => $planet_url,
         ]);
         exit;
     }
 
+    // ping and delist both prove control by asking the station itself.
+    if (!lighthouse_url_allowed($planet_url)) {
+        ob_end_clean();
+        http_response_code(400);
+        echo json_encode(['status' => 'error', 'message' => 'Invalid planet_url.']);
+        exit;
+    }
 
-    // 📡 4. NORMAL PING / REGISTRATION
-    //
-    // [ V8.0.4 ] The version column is written with COALESCE so that a station
-    // older than v8.0.4 - which reports no version at all - cannot erase the
-    // version a newer registration already recorded for the same URL during a
-    // staged rollout. A missing value never overwrites a known one.
+    $attest = lighthouse_attest_station($planet_url);
+    if (!$attest['ok']) {
+        ob_end_clean();
+        http_response_code(400);
+        echo json_encode(['status' => 'error', 'message' => 'Station could not be verified.']);
+        exit;
+    }
+
+    if ($action === 'delist' || !$attest['listed']) {
+        $stmt_kill = $db->prepare('DELETE FROM registry WHERE planet_url = :url');
+        $stmt_kill->execute([':url' => $planet_url]);
+        ob_end_clean();
+        http_response_code(200);
+        echo json_encode([
+            'status' => 'success',
+            'message' => 'Node delisted.',
+            'url' => $planet_url,
+        ]);
+        exit;
+    }
+
+    $existing = $db->prepare('SELECT attested FROM registry WHERE planet_url = :url');
+    $existing->execute([':url' => $planet_url]);
+    $row = $existing->fetch(PDO::FETCH_ASSOC);
+    $was_attested = $row && (int) $row['attested'] === 1;
+
+    if ($attest['legacy']) {
+        if ($was_attested) {
+            ob_end_clean();
+            http_response_code(409);
+            echo json_encode(['status' => 'error', 'message' => 'This listing requires station attestation.']);
+            exit;
+        }
+        $station_name = lighthouse_clip_text($signal['station_name'] ?? '', LIGHTHOUSE_MAX_NAME_CHARS);
+        $station_bio = lighthouse_clip_text($signal['station_bio'] ?? '', LIGHTHOUSE_MAX_BIO_CHARS);
+        $version = lighthouse_normalize_version($signal['version'] ?? '') ?: $attest['version'];
+        $attested = 0;
+        if ($station_name === '') {
+            ob_end_clean();
+            http_response_code(400);
+            echo json_encode(['status' => 'error', 'message' => 'Station name required.']);
+            exit;
+        }
+    } else {
+        $station_name = $attest['name'];
+        $station_bio = $attest['bio'];
+        $version = $attest['version'];
+        $attested = 1;
+        if ($station_name === '') {
+            $station_name = 'RELAY_STATION';
+        }
+    }
+
     $upsert_sql = "
-        INSERT INTO registry (planet_url, station_name, station_bio, version, last_seen)
-        VALUES (:url, :name, :bio, :version, CURRENT_TIMESTAMP)
+        INSERT INTO registry (planet_url, station_name, station_bio, version, attested, last_seen)
+        VALUES (:url, :name, :bio, :version, :attested, CURRENT_TIMESTAMP)
         ON CONFLICT(planet_url) DO UPDATE SET
             station_name = excluded.station_name,
             station_bio = excluded.station_bio,
             version = COALESCE(excluded.version, registry.version),
+            attested = CASE WHEN excluded.attested = 1 THEN 1 ELSE registry.attested END,
             last_seen = CURRENT_TIMESTAMP
     ";
+    $params = [
+        ':url' => $planet_url,
+        ':name' => $station_name,
+        ':bio' => $station_bio,
+        ':version' => $version,
+        ':attested' => $attested,
+    ];
 
-    $params = [':url' => $planet_url, ':name' => $station_name, ':bio' => $station_bio, ':version' => $version];
-
-    // NOTE: prepare() is inside the try, not just execute(). PDO's SQLite driver
-    // uses native prepares, so the statement is parsed - and the unknown column
-    // detected - at prepare time. Wrapping only execute() looks correct and
-    // silently never catches anything; that mistake was made and caught here
-    // before shipping.
     try {
         $db->prepare($upsert_sql)->execute($params);
     } catch (PDOException $e) {
-        // Self-healing migration. A hub installed before v8.0.4 has no version
-        // column, and the lighthouse has no migration script of its own - the
-        // setup file is deleted after install. Rather than require every hub
-        // operator to re-run setup (which would refuse anyway, being a run-once
-        // installer), the write path adds the column the first time it is
-        // needed and retries. Steady state costs nothing: SQLite only raises
-        // this on the very first registration after the upgrade.
-        // SQLite words this differently depending on the statement, and both
-        // have to be recognised or the migration silently never runs:
-        //   INSERT ... -> "table registry has no column named version"
-        //   SELECT ... -> "no such column: version"
-        // (Verified against the actual driver messages rather than assumed.)
         $msg = $e->getMessage();
         $missing_column = stripos($msg, 'no such column') !== false
                        || stripos($msg, 'has no column named') !== false;
         if (!$missing_column) {
             throw $e;
         }
-        $db->exec('ALTER TABLE registry ADD COLUMN version TEXT DEFAULT NULL');
-        error_log('[RELAY] lighthouse registry upgraded: added version column');
+        lighthouse_ensure_column($db, 'version', 'version TEXT DEFAULT NULL');
+        lighthouse_ensure_column($db, 'attested', 'attested INTEGER DEFAULT 0');
+        error_log('[RELAY] lighthouse registry upgraded: added missing column');
         $db->prepare($upsert_sql)->execute($params);
     }
 
@@ -204,9 +225,8 @@ try {
     echo json_encode([
         'status' => 'success',
         'message' => 'Docked.',
-        'url' => htmlspecialchars($planet_url, ENT_QUOTES, 'UTF-8'),
+        'url' => $planet_url,
     ]);
-
 } catch (PDOException $e) {
     ob_end_clean();
     http_response_code(500);

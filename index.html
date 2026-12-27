@@ -33,7 +33,7 @@
     <nav class="t-navbar m-0">
         <div class="t-nav-brand d-flex align-items-center gap-2">
             <span class="t-led-dot t-led-green"></span>
-            RELAY_STATION <span class="fs-small text-muted fw-normal ml-2">> V8.1 <span class="text-success">COURIER</span></span>
+            RELAY_STATION <span class="fs-small text-muted fw-normal ml-2">> V8.2 <span class="text-success">BASTION</span></span>
         </div>
         <div class="t-nav-menu">
             <a href="#terminology">[ LORE ]</a>
@@ -322,7 +322,7 @@
         <section id="architecture" class="mb-5 t-container">
             <h2 class="t-card-header mb-4">> SECURITY_&_ARCHITECTURE</h2>
             <p class="text-muted fs-small mb-4 text-center">
-                > V8.0 <span class="text-success font-bold">AEGIS</span> - a full security and architecture overhaul.
+                > V8.2 <span class="text-success font-bold">BASTION</span> - protocol, media, and remaining federation holes closed after the 8.1 audit.
                 All perimeter defences were consolidated into a single audited layer, and every outbound
                 request, state-changing action and upload path was re-examined.
             </p>
@@ -462,7 +462,7 @@
         <footer class="text-center text-muted t-border-top pt-4 pb-4 mt-5">
             <p class="mb-2">> TRANSMIT YOUR SIGNAL INTO THE VOID. LET THE RIGHT NODES FIND YOU.</p>
             <p class="fs-small m-0">Interface framework: <a href="https://github.com/jeannesbryan/terminal" target="_blank" class="text-muted" style="text-decoration: underline;">Terminal UI</a> <span class="text-muted" style="opacity:0.6;">(vendored locally - no CDN)</span></p>
-            <p class="fs-small m-0 mt-1" style="opacity:0.6;">RELAY STATION V8.1 "COURIER" - DELIVERY GUARANTEES &amp; ONE RENDER LAYER</p>
+            <p class="fs-small m-0 mt-1" style="opacity:0.6;">RELAY STATION V8.2 "BASTION" - PROTOCOL REPAIRS AND A HARDENED DIRECTORY</p>
         </footer>
 
     </div>
@@ -520,7 +520,7 @@
             // is rather than as someone last remembered it.
 
             // THE LIGHTHOUSE FETCH LOGIC
-            const LIGHTHOUSE_API_URL = 'https://emptyhub.my.id/api_directory.php';
+            const LIGHTHOUSE_API_URL = 'api_directory.php';
             const grid = document.getElementById('directory-grid');
             const countDisplay = document.getElementById('node-count');
 
@@ -556,9 +556,11 @@
                     }
 
                     data.nodes.forEach(node => {
-                        const lastSeenDate = new Date(node.last_seen + 'Z'); 
+                        const lastSeenDate = new Date(node.last_seen);
                         const now = new Date();
-                        const diffHours = Math.floor((now - lastSeenDate) / (1000 * 60 * 60));
+                        const diffHours = Number.isNaN(lastSeenDate.getTime())
+                            ? 0
+                            : Math.floor((now - lastSeenDate) / (1000 * 60 * 60));
                         
                         let statusBadge = '<span class="t-badge success" style="font-size: 10px;">[ ONLINE ]</span>';
                         if (diffHours > 24) {

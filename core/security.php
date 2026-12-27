@@ -1,6 +1,6 @@
 <?php
 // ==========================================================================
-// 🛡️ RELAY STATION 8.0 — SECURITY BOOTSTRAP
+// 🛡️ RELAY STATION 8.2.0 — SECURITY BOOTSTRAP
 // ==========================================================================
 // Single place where session policy, CSRF, client-IP resolution, outbound-URL
 // validation and TLS-enforced HTTP are defined. Every endpoint includes this
@@ -574,7 +574,7 @@ function relay_curl_init($url, array $resolved = [])
     curl_setopt($ch, CURLOPT_MAXREDIRS, 0);
     curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
     curl_setopt($ch, CURLOPT_TIMEOUT, 10);
-    curl_setopt($ch, CURLOPT_USERAGENT, 'RelayStation/8.0');
+        curl_setopt($ch, CURLOPT_USERAGENT, 'RelayLighthouse/8.2');
 
     if (defined('CURLOPT_PROTOCOLS_STR')) {
         curl_setopt($ch, CURLOPT_PROTOCOLS_STR, 'https');
@@ -664,6 +664,9 @@ function relay_send_security_headers()
     header('Referrer-Policy: no-referrer');
     header('X-Frame-Options: DENY');
     header('Cross-Origin-Resource-Policy: same-origin');
+    // Inline script/style remain because the console pages still carry them.
+    // The policy still blocks framing, unexpected plugins, and mixed content.
+    header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' https: blob:; connect-src 'self' https:; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
     // Deliberately no HSTS here: it is a long-lived commitment and belongs in
     // the web-server config next to the HTTPS redirect, not in application code.
 }
@@ -845,9 +848,9 @@ function relay_rate_limit(PDO $db, $bucket, $limit, $window_seconds)
             $db->rollBack();
         }
         error_log('[RELAY] rate limit update failed: ' . $e->getMessage());
-        // Fail open on an internal error: a broken counter must not become an
-        // outage. The request still passes every other check.
-        return true;
+        // Fail closed on the public hub: a broken counter must not become an
+        // open door for unauthenticated writes and directory scrapes.
+        return false;
     }
 
     // Prune occasionally, and only rows far outside any active window.

@@ -29,10 +29,30 @@ html {
     --t-accent-rgb: 0, 255, 65;
     --t-grid-dot: rgba(var(--t-accent-rgb), 0.08);
     --t-code-fg: #a8ffb7;
+    /* Hook for third-party embeds that draw their own frame, currently the
+       YouTube player in nostr-embed.js. Kept here rather than in a consuming
+       site so the frame colour follows the theme in one place. */
+    --yt-border: var(--t-green-dim);
     --t-shadow-soft: rgba(var(--t-accent-rgb), 0.18);
     --t-shadow-strong: rgba(var(--t-accent-rgb), 0.35);
     --t-radius: 0;
-    --t-font: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+    --t-font: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+
+    /* Layer scale. Every component below takes its stacking order from here
+       instead of writing a bare number, so adding a component never becomes a
+       bidding war. Values are arbitrary but the ORDER is the contract:
+       within-component levels first, then page furniture, then overlays. */
+    --t-z-base: 1;
+    --t-z-raised: 2;
+    --t-z-toolbar: 100;
+    --t-z-dropdown: 1000;
+    --t-z-drawer: 1030;
+    --t-z-modal: 10000;
+    --t-z-toast: 9999;
+    --t-z-palette: 99999;
+    --t-z-splash: 99999;
+    --t-z-lightbox: 999999;
+    --t-z-overlay: 100000;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -63,7 +83,7 @@ body {
     font-family: var(--t-font);
     font-size: 14px;
     line-height: 1.6;
-    overflow-x: hidden;
+    overflow-x: auto;
     min-height: 100vh;
     text-shadow: 0 0 2px rgba(var(--t-accent-rgb), 0.3);
 }
@@ -71,7 +91,7 @@ body {
 body.t-crt::after {
     content: " "; display: block; position: fixed; top: 0; left: 0; bottom: 0; right: 0;
     background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
-    z-index: 100000; background-size: 100% 2px, 3px 100%; pointer-events: none;
+    z-index: var(--t-z-overlay); background-size: 100% 2px, 3px 100%; pointer-events: none;
 }
 
 /* --- UTILITIES --- */
@@ -104,27 +124,58 @@ body.t-crt::after {
     .d-block-desktop { display: block !important; }
 }
 
-.m-0 { margin: 0 !important; } .mt-0 { margin-top: 0 !important; } .mb-0 { margin-bottom: 0 !important; }
+.m-0 { margin: 0 !important; }
+/* The m-1..m-5 steps were absent while m-0 and the mt/mb/ml/mr scales existed,
+   so `.m-2` would silently do nothing. Nothing in the current pages uses them,
+   which is why the gap never showed; they are completed here so the spacing
+   scale is uniform and so the guard test can assert that instead of tolerating
+   holes. Same reasoning for mx-4 and mx-5. */
+.m-1 { margin: 5px !important; } .m-2 { margin: 10px !important; } .m-3 { margin: 15px !important; } .m-4 { margin: 20px !important; } .m-5 { margin: 30px !important; } .mt-0 { margin-top: 0 !important; } .mb-0 { margin-bottom: 0 !important; }
 .mt-1 { margin-top: 5px !important; } .mt-2 { margin-top: 10px !important; } .mt-3 { margin-top: 15px !important; } .mt-4 { margin-top: 20px !important; } .mt-5 { margin-top: 30px !important; }
 .mb-1 { margin-bottom: 5px !important; } .mb-2 { margin-bottom: 10px !important; } .mb-3 { margin-bottom: 15px !important; } .mb-4 { margin-bottom: 20px !important; } .mb-5 { margin-bottom: 30px !important; }
-.my-1 { margin-top: 5px !important; margin-bottom: 5px !important; } .my-2 { margin-top: 10px !important; margin-bottom: 10px !important; } .my-3 { margin-top: 15px !important; margin-bottom: 15px !important; }
+.my-1 { margin-top: 5px !important; margin-bottom: 5px !important; } .my-2 { margin-top: 10px !important; margin-bottom: 10px !important; } .my-3 { margin-top: 15px !important; margin-bottom: 15px !important; } .my-4 { margin-top: 20px !important; margin-bottom: 20px !important; } .my-5 { margin-top: 30px !important; margin-bottom: 30px !important; }
+.mx-1 { margin-left: 5px !important; margin-right: 5px !important; } .mx-2 { margin-left: 10px !important; margin-right: 10px !important; } .mx-3 { margin-left: 15px !important; margin-right: 15px !important; }
+.mx-4 { margin-left: 20px !important; margin-right: 20px !important; } .mx-5 { margin-left: 30px !important; margin-right: 30px !important; }
 
-.p-0 { padding: 0 !important; } .p-1 { padding: 5px !important; } .p-2 { padding: 10px !important; } .p-3 { padding: 15px !important; } .p-4 { padding: 20px !important; }
-.py-1 { padding-top: 5px !important; padding-bottom: 5px !important; } .py-2 { padding-top: 10px !important; padding-bottom: 10px !important; } .py-3 { padding-top: 15px !important; padding-bottom: 15px !important; }
-.px-1 { padding-left: 5px !important; padding-right: 5px !important; } .px-2 { padding-left: 10px !important; padding-right: 10px !important; } .px-3 { padding-left: 15px !important; padding-right: 15px !important; }
-/* [ V8.0.2 ] padding-top / padding-bottom. These were referenced by the markup all
-   along (t-border-bottom pb-2, border-top + pt-2 on the card footers) but were
-   never defined here, so every one of them was a silent no-op and the buttons sat
-   1px from the dashed rules. Kept to values 1-5 to mirror the m-*/p-*/py-*/px-*
-   scales above. pt-0 / pb-0 are deliberately NOT declared: .t-container-fluid
-   carries padding: 20px, and the two places that ask for pt-0 are top-level
-   containers, so honouring it would shift the navbar on every page. */
+.p-0 { padding: 0 !important; } .p-1 { padding: 5px !important; } .p-2 { padding: 10px !important; } .p-3 { padding: 15px !important; } .p-4 { padding: 20px !important; } .p-5 { padding: 30px !important; }
+.py-1 { padding-top: 5px !important; padding-bottom: 5px !important; } .py-2 { padding-top: 10px !important; padding-bottom: 10px !important; } .py-3 { padding-top: 15px !important; padding-bottom: 15px !important; } .py-4 { padding-top: 20px !important; padding-bottom: 20px !important; } .py-5 { padding-top: 30px !important; padding-bottom: 30px !important; }
+.px-1 { padding-left: 5px !important; padding-right: 5px !important; } .px-2 { padding-left: 10px !important; padding-right: 10px !important; } .px-3 { padding-left: 15px !important; padding-right: 15px !important; } .px-4 { padding-left: 20px !important; padding-right: 20px !important; } .px-5 { padding-left: 30px !important; padding-right: 30px !important; }
+
+/* Single-edge padding. These were missing while docs pages already wrote pt-2
+   and pb-3, so the bottom rules on those pages sat flush against their content
+   and the declared spacing did nothing. Added to match the mt/mb scale. */
 .pt-1 { padding-top: 5px !important; } .pt-2 { padding-top: 10px !important; } .pt-3 { padding-top: 15px !important; } .pt-4 { padding-top: 20px !important; } .pt-5 { padding-top: 30px !important; }
 .pb-1 { padding-bottom: 5px !important; } .pb-2 { padding-bottom: 10px !important; } .pb-3 { padding-bottom: 15px !important; } .pb-4 { padding-bottom: 20px !important; } .pb-5 { padding-bottom: 30px !important; }
+
+/* The other single-edge direction. The comment above records that pt/pb were
+   added because pages already wrote them; pl and pr were missed in that same
+   pass, while relay.html and activity.html already wrote pl-2 and pl-3. Same
+   for ml and mr against the mt/mb scale. Measured consequence of the gap: a
+   `t-border-left pl-2` element had neither a border nor left padding. */
+.pl-1 { padding-left: 5px !important; } .pl-2 { padding-left: 10px !important; } .pl-3 { padding-left: 15px !important; } .pl-4 { padding-left: 20px !important; } .pl-5 { padding-left: 30px !important; }
+.pr-1 { padding-right: 5px !important; } .pr-2 { padding-right: 10px !important; } .pr-3 { padding-right: 15px !important; } .pr-4 { padding-right: 20px !important; } .pr-5 { padding-right: 30px !important; }
+.ml-0 { margin-left: 0 !important; } .ml-1 { margin-left: 5px !important; } .ml-2 { margin-left: 10px !important; } .ml-3 { margin-left: 15px !important; } .ml-4 { margin-left: 20px !important; } .ml-5 { margin-left: 30px !important; }
+.mr-0 { margin-right: 0 !important; } .mr-1 { margin-right: 5px !important; } .mr-2 { margin-right: 10px !important; } .mr-3 { margin-right: 15px !important; } .mr-4 { margin-right: 20px !important; } .mr-5 { margin-right: 30px !important; }
 
 .t-border-bottom { border-bottom: 1px dashed var(--t-green-dim) !important; }
 .t-border-top { border-top: 1px dashed var(--t-green-dim) !important; }
 .t-border { border: 1px solid var(--t-green-dim) !important; }
+
+/* .t-border-left was used on five elements in phosphor (relay.html once,
+   activity.html four times) while only top and bottom existed here, so those
+   five got no rule at all: no width, no style, nothing. The left and right
+   edges complete the family.
+
+   These keep !important like their siblings, which has one consequence worth
+   knowing before using them: a stylesheet !important beats an inline style.
+   Measured in Chrome — `.x { border-left: 1px dashed #666 !important }` on an
+   element with `style="border-left-color: rgb(0,224,90)"` computes to #666,
+   not the inline colour. So relay.html, which wrote the colour inline, would
+   have had its green silently discarded. The accent modifier below replaces
+   that inline style so the intent survives as a class. */
+.t-border-left { border-left: 1px dashed var(--t-green-dim) !important; }
+.t-border-right { border-right: 1px dashed var(--t-green-dim) !important; }
+.t-border-accent { border-color: var(--t-green) !important; }
 
 .text-center { text-align: center !important; } .text-right { text-align: right !important; } .text-left { text-align: left !important; }
 .text-muted { color: var(--t-green-dim) !important; } 
@@ -146,7 +197,14 @@ body.t-crt::after {
 .t-container { width: 100%; max-width: 800px; margin: 0 auto; padding: 20px; }
 .t-container-fluid { width: 100%; max-width: 1200px; margin: 0 auto; padding: 20px; }
 .t-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
-@media (min-width: 768px) { .t-grid-2 { grid-template-columns: 1fr 1fr; } .t-grid-3 { grid-template-columns: 1fr 1fr 1fr; } }
+.t-grid-2, .t-grid-3 { display: grid; grid-template-columns: 1fr; gap: 20px; }
+/* 769, bukan 768. Batas mode di berkas ini adalah "mobile sampai 768,
+   desktop mulai 769", dan blok max-width: 768 untuk .t-metric-grid, .t-navbar,
+   .d-none-mobile dan lainnya mengikuti konvensi itu. Dengan min-width: 768,
+   lebar 768 membuat halaman setengah mobile setengah desktop: navbar mengecil
+   dan metric-grid jadi satu kolom, tetapi .t-grid-2 tetap dua kolom dan
+   .t-grid-3 tetap tiga kolom. Terukur di Chrome pada iframe 768px. */
+@media (min-width: 769px) { .t-grid-2 { grid-template-columns: 1fr 1fr; } .t-grid-3 { grid-template-columns: 1fr 1fr 1fr; } }
 .t-grid-layout { display: flex; flex-wrap: wrap; gap: 20px; }
 .t-main-panel { flex: 3; min-width: 300px; }
 .t-side-panel { flex: 1; min-width: 250px; }
@@ -172,6 +230,33 @@ body.t-crt::after {
     .t-nav-toggler { display: inline-block; }
     .t-nav-menu.t-nav-collapse { display: none; width: 100%; flex-direction: column; gap: 10px; margin-top: 15px; padding-top: 15px; border-top: 1px dashed var(--t-green-dim); }
     .t-nav-menu.t-nav-collapse.show { display: flex; animation: fadeIn 0.3s ease; }
+}
+
+/* --- NAVBAR PRIORITY+ OVERFLOW ---
+   Opt-in lewat class .t-nav-priority pada .t-navbar. Item yang tidak muat
+   dipindahkan JS (Terminal.navbarPriority) ke menu [ +N ]. Tanpa JS, semua
+   item tetap tampil dan bisa digulir mendatar, jadi tidak ada yang hilang. */
+.t-nav-priority { gap: 15px; }
+/* justify-content HARUS flex-start. Dengan flex-end pada container yang bisa
+   overflow, item meluber ke KIRI, scrollWidth dilaporkan sama dengan clientWidth,
+   dan item pertama jadi tidak terjangkau sama sekali. Rata kanan dicapai lewat
+   margin-left: auto, yang otomatis jadi 0 begitu ruang habis. */
+.t-nav-priority .t-nav-menu { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; margin-left: auto; scrollbar-width: none; }
+.t-nav-priority .t-nav-menu::-webkit-scrollbar { display: none; }
+.t-nav-priority .t-nav-menu a { white-space: nowrap; flex: 0 0 auto; }
+.t-nav-more { position: relative; display: none; flex: 0 0 auto; }
+.t-nav-more.is-visible { display: block; }
+.t-nav-more-btn { background: transparent; border: 1px solid var(--t-green-dim); color: var(--t-green); padding: 4px 8px; cursor: pointer; font-family: inherit; font-size: 12px; transition: 0.2s; white-space: nowrap; }
+.t-nav-more-btn:hover { background: rgba(var(--t-accent-rgb), 0.1); }
+.t-nav-more-list { display: none; position: absolute; right: 0; top: calc(100% + 6px); min-width: 170px; background: var(--bg-surface); border: 1px solid var(--t-green-dim); padding: 6px 0; z-index: var(--t-z-dropdown); flex-direction: column; }
+.t-nav-more.open .t-nav-more-list { display: flex; animation: fadeIn 0.15s ease; }
+.t-nav-more-list a { padding: 7px 12px; color: var(--t-green-dim); text-decoration: none; font-size: 13px; white-space: nowrap; transition: 0.2s; }
+.t-nav-more-list a:hover, .t-nav-more-list a:focus { color: var(--t-green); background: rgba(var(--t-accent-rgb), 0.1); text-shadow: 0 0 5px var(--t-green); }
+
+/* Di layar sempit menu sudah jadi collapse, jadi Priority+ dimatikan. */
+@media (max-width: 768px) {
+    .t-nav-priority .t-nav-menu { overflow-x: visible; }
+    .t-nav-more { display: none !important; }
 }
 
 /* --- CARD MODULE --- */
@@ -218,7 +303,14 @@ hr.t-divider { border: 0; border-top: 1px dashed var(--t-green-dim); margin: 20p
 
 .t-checkbox-label, .t-radio-label { display: flex; align-items: center; cursor: pointer; font-size: 13px; margin-bottom: 10px; color: var(--t-green-dim); transition: 0.2s; }
 .t-checkbox-label:hover, .t-radio-label:hover { color: var(--t-green); }
-.t-checkbox-label input, .t-radio-label input { position: absolute; opacity: 0; cursor: pointer; height: 0; width: 0; }
+.t-checkbox-label, .t-radio-label { position: relative; }
+.t-checkbox-label input, .t-radio-label input {
+    position: absolute; opacity: 0; cursor: pointer;
+    width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0, 0, 0, 0);
+}
+.t-checkbox-label:focus-within, .t-radio-label:focus-within {
+    outline: 2px dashed var(--t-green); outline-offset: 3px;
+}
 .t-checkmark::before { content: "[ ]"; margin-right: 8px; font-family: inherit; font-weight: bold; }
 .t-checkbox-label input:checked ~ .t-checkmark::before { content: "[X]"; color: var(--t-green); }
 .t-radiomark::before { content: "( )"; margin-right: 8px; font-family: inherit; font-weight: bold; }
@@ -284,20 +376,101 @@ hr.t-divider { border: 0; border-top: 1px dashed var(--t-green-dim); margin: 20p
 .t-accordion-btn::before { content: "[+]"; margin-right: 10px; }
 .t-accordion-btn.active::before { content: "[-]"; }
 .t-accordion-content { padding: 0 15px; max-height: 0; overflow: hidden; transition: max-height 0.3s ease-out, padding 0.3s ease; font-size: 13px; color: var(--t-green-dim); }
-.t-accordion-content.active { padding: 15px; max-height: 500px; border-top: 1px dashed var(--t-green-dim); overflow-y: auto; }
+.t-accordion-content.active { padding: 15px; max-height: none; border-top: 1px dashed var(--t-green-dim); overflow: hidden; }
+
+/* --- 11. NATIVE ACCORDION ---
+   The JS accordion above needs .active toggled by script and still hides closed
+   panels from the browser's own find-in-page. <details> solves both: no script,
+   and Ctrl+F can still reach closed text because the DOM keeps it. Use this for
+   documentation, keep the JS one for places that genuinely need animated height. */
+details.t-accordion-native { border: 1px solid var(--t-green-dim); margin-bottom: 10px; background: transparent; }
+details.t-accordion-native > summary {
+    padding: 12px 15px; cursor: pointer; color: var(--t-green-dim);
+    font-size: 13px; text-transform: uppercase; list-style: none;
+}
+/* Marker removal needs all three: the standard ::marker, and both vendor
+   pseudo-elements, because Firefox and older WebKit do not honour ::marker
+   on summary. */
+details.t-accordion-native > summary::marker { content: ""; }
+details.t-accordion-native > summary::-webkit-details-marker { display: none; }
+details.t-accordion-native > summary::-moz-list-bullet { list-style-type: none; }
+details.t-accordion-native > summary::before { content: "[+] "; margin-right: 10px; }
+details.t-accordion-native > summary:hover { color: var(--t-green); background: rgba(var(--t-accent-rgb), 0.05); }
+details.t-accordion-native > summary:focus-visible { outline: 2px solid var(--t-green); outline-offset: -2px; }
+details.t-accordion-native[open] > summary {
+    border-bottom: 1px dashed var(--t-green-dim); color: var(--t-green);
+    background: rgba(var(--t-accent-rgb), 0.05);
+}
+details.t-accordion-native[open] > summary::before { content: "[-] "; }
+.t-accordion-body { padding: 15px; color: var(--t-green-dim); font-size: 13px; animation: fadeIn 0.3s ease; }
+/* Printing a page with a collapsed panel would silently drop its contents. */
+@media print {
+    details.t-accordion-native > .t-accordion-body { display: block !important; }
+    details.t-accordion-native:not([open]) > .t-accordion-body { display: block !important; }
+}
+
+/* --- 12. STEPPER ---
+   Pure CSS, no script. The connector between steps is a ::after on every step
+   except the last, so a stepper of any length needs no extra markup. Progress
+   is expressed with aria-current="step", which is what a screen reader
+   announces anyway. */
+.t-stepper { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; list-style: none; padding: 0; margin: 0; counter-reset: t-step; }
+.t-stepper > li { display: flex; align-items: center; gap: 8px; color: var(--t-green-dim); font-size: 12px; text-transform: uppercase; }
+.t-stepper > li::before {
+    counter-increment: t-step; content: "[" counter(t-step) "]";
+    color: var(--t-green-dim); font-weight: 700;
+}
+.t-stepper > li:not(:last-child)::after { content: "----"; color: var(--t-green-dim); opacity: 0.5; }
+.t-stepper > li[aria-current="step"] { color: var(--t-green); }
+.t-stepper > li[aria-current="step"]::before { color: var(--bg-base); background: var(--t-green); padding: 0 4px; }
+.t-stepper > li.done { color: var(--t-green); }
+.t-stepper > li.done::before { content: "[x]"; color: var(--t-green); }
+.t-stepper > li.done:not(:last-child)::after { content: "----"; color: var(--t-green); opacity: 0.8; }
+
+/* --- 13. CHIPS ---
+   Unlike .t-badge, which is a passive label, a chip is a control: it can be
+   selected, and it can be dismissed. Both variants stay CSS-only by leaning on
+   a hidden checkbox or radio that the label wraps. */
+.t-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--t-green-dim); padding: 3px 10px;
+    font-size: 11px; text-transform: uppercase; color: var(--t-green-dim);
+    background: transparent; cursor: pointer; transition: 0.2s;
+    user-select: none;
+}
+.t-chip:hover { color: var(--t-green); border-color: var(--t-green); background: rgba(var(--t-accent-rgb), 0.05); }
+.t-chip:focus-within { outline: 2px solid var(--t-green); outline-offset: 1px; }
+.t-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.t-chip:has(input:checked) { color: var(--bg-base); background: var(--t-green); border-color: var(--t-green); }
+.t-chip:has(input:focus-visible) { outline: 2px solid var(--t-green); outline-offset: 1px; }
+/* Dismiss button. Kept as a real <button> so it is reachable by keyboard; the
+   page decides what removing a chip means. */
+.t-chip-x { border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; line-height: 1; padding: 0 0 0 2px; opacity: 0.7; }
+.t-chip-x:hover, .t-chip-x:focus-visible { opacity: 1; color: var(--t-red); }
+.t-chip-x::before { content: "x"; }
+.t-chip-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* Fallback for engines without :has(): the chip stays readable, just without
+   the filled selected state. Nothing breaks, so this is a graceful floor
+   rather than a polyfill. */
+@supports not selector(:has(*)) {
+    .t-chip input:checked + span { color: var(--t-green); font-weight: 700; }
+}
 
 [data-tooltip] { position: relative; cursor: help; border-bottom: 1px dotted var(--t-green-dim); }
-[data-tooltip]::after { content: attr(data-tooltip); position: absolute; bottom: 120%; left: 50%; transform: translateX(-50%); background: var(--bg-surface); border: 1px solid var(--t-green); color: var(--t-green); padding: 5px 10px; font-size: 11px; white-space: nowrap; opacity: 0; pointer-events: none; transition: 0.2s; box-shadow: 0 0 10px rgba(var(--t-accent-rgb), 0.2); z-index: 1000; }
-[data-tooltip]:hover::after { opacity: 1; bottom: 130%; }
+[data-tooltip]::after { content: attr(data-tooltip); position: absolute; bottom: 120%; left: 50%; transform: translateX(-50%); background: var(--bg-surface); border: 1px solid var(--t-green); color: var(--t-green); padding: 5px 10px; font-size: 11px; white-space: nowrap; opacity: 0; pointer-events: none; transition: 0.2s; box-shadow: 0 0 10px rgba(var(--t-accent-rgb), 0.2); z-index: var(--t-z-dropdown); }
+[data-tooltip]:hover::after,
+[data-tooltip]:focus::after,
+[data-tooltip]:focus-visible::after { opacity: 1; bottom: 130%; }
 
-.t-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(3px); display: none; align-items: center; justify-content: center; z-index: 10000; padding: 20px; }
+.t-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(3px); display: none; align-items: center; justify-content: center; z-index: var(--t-z-modal); padding: 20px; }
 .t-modal.is-open { display: flex; }
 .t-modal-content { background: var(--bg-surface); border: 1px solid var(--t-green); width: 100%; max-width: 500px; padding: 20px; box-shadow: 0 0 15px rgba(var(--t-accent-rgb), 0.1); max-height: 90vh; overflow-y: auto; }
 
-.t-toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+.t-toast-container { position: fixed; bottom: 20px; right: 20px; z-index: var(--t-z-toast); display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
 .t-toast { background: var(--bg-surface); border: 1px solid var(--t-green); color: var(--t-green); padding: 12px 20px; box-shadow: 0 0 15px rgba(var(--t-accent-rgb), 0.15); animation: slideIn 0.3s forwards; min-width: 250px; font-size: 13px; pointer-events: auto; }
 .t-toast.danger { border-color: var(--t-red); color: var(--t-red); box-shadow: 0 0 15px rgba(255,0,60,0.15); }
 .t-toast.warning { border-color: var(--t-yellow); color: var(--t-yellow); box-shadow: 0 0 15px rgba(255,204,0,0.15); }
+.t-toast.info { border-color: var(--t-cyan); color: var(--t-cyan); box-shadow: 0 0 15px rgba(0,217,255,0.15); }
 @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
 
 .t-window { border: 1px solid var(--t-green-dim); margin-bottom: 20px; background: var(--bg-base); }
@@ -328,9 +501,9 @@ hr.t-divider { border: 0; border-top: 1px dashed var(--t-green-dim); margin: 20p
     background-image: radial-gradient(var(--t-grid-dot) 1px, transparent 1px);
     background-size: 18px 18px;
     background-position: 0 0;
-    z-index: 99999; display: flex; flex-direction: column; justify-content: center; align-items: center; transition: opacity 0.5s ease-out; opacity: 1; 
+    z-index: var(--t-z-splash); display: flex; flex-direction: column; justify-content: center; align-items: center; transition: opacity 0.5s ease-out; opacity: 1; 
 }
-.t-splash.hidden { opacity: 0; pointer-events: none; }
+.t-splash.hidden { opacity: 0; pointer-events: none; visibility: hidden; }
 .t-loading-dots::after { content: "."; animation: loadingDots 1.5s infinite steps(4, end); }
 @keyframes loadingDots { 0%, 100% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
 
@@ -371,7 +544,7 @@ hr.t-divider { border: 0; border-top: 1px dashed var(--t-green-dim); margin: 20p
 
 /* 1. DROPDOWN MENU */
 .t-dropdown { position: relative; display: inline-block; }
-.t-dropdown-menu { display: none; position: absolute; top: 100%; right: 0; background-color: var(--bg-surface); min-width: 160px; border: 1px solid var(--t-green); box-shadow: 0 8px 16px rgba(var(--t-accent-rgb), 0.15); z-index: 1000; margin-top: 5px; }
+.t-dropdown-menu { display: none; position: absolute; top: 100%; right: 0; background-color: var(--bg-surface); min-width: 160px; border: 1px solid var(--t-green); box-shadow: 0 8px 16px rgba(var(--t-accent-rgb), 0.15); z-index: var(--t-z-dropdown); margin-top: 5px; }
 .t-dropdown-menu.show { display: block; animation: fadeIn 0.2s ease; }
 .t-dropdown-item { color: var(--t-green-dim); padding: 10px 15px; text-decoration: none; display: block; font-size: 13px; border-bottom: 1px dashed var(--t-green-dim); transition: 0.2s; cursor: pointer; }
 .t-dropdown-item:last-child { border-bottom: none; }
@@ -379,7 +552,8 @@ hr.t-divider { border: 0; border-top: 1px dashed var(--t-green-dim); margin: 20p
 
 /* 2. TOGGLE SWITCH */
 .t-switch { position: relative; display: inline-block; width: 40px; height: 20px; vertical-align: middle; }
-.t-switch input { opacity: 0; width: 0; height: 0; }
+.t-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0, 0, 0, 0); }
+.t-switch:focus-within { outline: 2px dashed var(--t-green); outline-offset: 3px; }
 .t-switch-slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: transparent; border: 1px solid var(--t-green-dim); transition: .2s; }
 .t-switch-slider:before { position: absolute; content: ""; height: 12px; width: 12px; left: 3px; bottom: 3px; background-color: var(--t-green-dim); transition: .2s; }
 .t-switch input:checked + .t-switch-slider { border-color: var(--t-green); background-color: rgba(var(--t-accent-rgb), 0.1); box-shadow: 0 0 5px rgba(var(--t-accent-rgb), 0.2); }
@@ -417,7 +591,7 @@ hr.t-divider { border: 0; border-top: 1px dashed var(--t-green-dim); margin: 20p
 .t-typewriter-cursor { display: inline-block; width: 8px; height: 14px; background-color: var(--t-green); vertical-align: middle; margin-left: 2px; animation: t-blink-anim 1s step-end infinite; }
 
 /* 6. TOTP / AUTH MODULE */
-.t-totp-code { font-size: 2.2rem; letter-spacing: 8px; font-weight: bold; cursor: copy; transition: 0.2s; user-select: none; text-align: center; }
+.t-totp-code { font-size: 2.2rem; letter-spacing: 8px; font-weight: bold; cursor: copy; transition: 0.2s; user-select: text; text-align: center; }
 .t-totp-code:hover { color: #fff !important; text-shadow: 0 0 15px var(--t-green); }
 .t-totp-code.warning { color: var(--t-red) !important; text-shadow: 0 0 10px var(--t-red); }
 .t-timer-line-bg { height: 4px; background: rgba(var(--t-accent-rgb), 0.1); width: 100%; margin-top: 15px; position: relative; border-radius: 0; overflow: hidden; }
@@ -430,12 +604,12 @@ hr.t-divider { border: 0; border-top: 1px dashed var(--t-green-dim); margin: 20p
 
 /* 8. CUSTOM FILE INPUT */
 .t-file-wrapper { position: relative; overflow: hidden; display: inline-flex; align-items: center; }
-.t-file-wrapper input[type="file"] { font-size: 100px; position: absolute; left: 0; top: 0; opacity: 0; cursor: pointer; height: 100%; width: 100%; z-index: 2; }
-.t-file-btn { display: inline-block; border: 1px dashed var(--t-green-dim); padding: 8px 15px; color: var(--t-green-dim); font-size: 13px; text-transform: uppercase; transition: 0.2s; z-index: 1; }
+.t-file-wrapper input[type="file"] { font-size: 100px; position: absolute; left: 0; top: 0; opacity: 0; cursor: pointer; height: 100%; width: 100%; z-index: var(--t-z-raised); }
+.t-file-btn { display: inline-block; border: 1px dashed var(--t-green-dim); padding: 8px 15px; color: var(--t-green-dim); font-size: 13px; text-transform: uppercase; transition: 0.2s; z-index: var(--t-z-base); }
 .t-file-wrapper:hover .t-file-btn { color: var(--t-green); border-color: var(--t-green); background: rgba(var(--t-accent-rgb), 0.05); text-shadow: 0 0 5px var(--t-green); }
 
 /* 9. IMAGE LIGHTBOX (MEDIA VIEWER) */
-.t-lightbox { display: none; position: fixed; z-index: 999999; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.9); align-items: center; justify-content: center; backdrop-filter: blur(5px); }
+.t-lightbox { display: none; position: fixed; z-index: var(--t-z-lightbox); left: 0; top: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.9); align-items: center; justify-content: center; backdrop-filter: blur(5px); }
 .t-lightbox.active { display: flex; animation: fadeIn 0.3s; }
 .t-lightbox img { max-width: 90%; max-height: 90vh; border: 1px dashed var(--t-green); box-shadow: 0 0 20px rgba(var(--t-accent-rgb), 0.2); }
 .t-lightbox-close { position: absolute; top: 20px; right: 30px; color: var(--t-green); font-size: 24px; font-weight: bold; cursor: pointer; text-shadow: 0 0 10px var(--t-green); transition: 0.2s; }
@@ -461,7 +635,7 @@ hr.t-divider { border: 0; border-top: 1px dashed var(--t-green-dim); margin: 20p
 
 /* 12.2 Blur & Spoiler Module */
 .t-spoiler { filter: blur(15px) grayscale(1) !important; cursor: pointer !important; transition: filter 0.3s ease; }
-.t-spoiler:hover { filter: blur(10px) grayscale(0.5) !important; }
+.t-spoiler:hover, .t-spoiler:focus, .t-spoiler.is-revealed { filter: blur(0) grayscale(0) !important; }
 
 /* 12.3 Editor & Composer Module */
 .t-editor-card { border: 2px dashed var(--t-green-dim); padding: 15px; margin-bottom: 25px; display: flex; flex-direction: column; }
@@ -524,7 +698,7 @@ html[data-terminal-theme="amber"] {
     --bg-base: #100b00;
     --bg-surface: #1d1400;
     --t-green: #ffb000;
-    --t-green-dim: #a36f00;
+    --t-green-dim: #aa7607;
     --t-accent-rgb: 255, 176, 0;
     --t-white: #fff7e6;
     --t-code-fg: #ffd27a;
@@ -533,7 +707,7 @@ html[data-terminal-theme="cyan"] {
     --bg-base: #02080b;
     --bg-surface: #061216;
     --t-green: #00e5ff;
-    --t-green-dim: #007d8c;
+    --t-green-dim: #0d8a99;
     --t-accent-rgb: 0, 229, 255;
     --t-white: #e8fbff;
     --t-code-fg: #9df3ff;
@@ -542,7 +716,7 @@ html[data-terminal-theme="red"] {
     --bg-base: #0c0204;
     --bg-surface: #150509;
     --t-green: #ff315f;
-    --t-green-dim: #92172f;
+    --t-green-dim: #cb5068;
     --t-accent-rgb: 255, 49, 95;
     --t-white: #ffeef2;
     --t-code-fg: #ff9db4;
@@ -565,6 +739,11 @@ html[data-terminal-theme="red"] {
 .fs-1 { font-size: 2rem !important; }
 .fs-2 { font-size: 1.5rem !important; }
 .fs-3 { font-size: 1.25rem !important; }
+/* fs-4 closes the scale: fs-1 2rem, fs-2 1.5rem, fs-3 1.25rem, fs-4 1rem.
+   Used by phosphor for article titles, the relay domain header and media
+   captions, none of which had a rule, so they fell back to body size (14px).
+   On an h1 that is visibly smaller than intended. */
+.fs-4 { font-size: 1rem !important; }
 .ms-auto { margin-left: auto !important; }
 .me-auto { margin-right: auto !important; }
 .mx-auto { margin-left: auto !important; margin-right: auto !important; }
@@ -632,7 +811,7 @@ html[data-terminal-theme="red"] {
 
 /* --- DOCS PAGE MODULES --- */
 .t-docs-body { display: flex; align-items: flex-start; }
-.t-sidebar { width: 260px; height: 100vh; position: fixed; top: 0; left: 0; background: var(--bg-surface); border-right: 1px dashed var(--t-green-dim); padding: 20px; overflow-y: auto; z-index: 100; }
+.t-sidebar { width: 260px; height: 100vh; position: fixed; top: 0; left: 0; background: var(--bg-surface); border-right: 1px dashed var(--t-green-dim); padding: 20px; overflow-y: auto; z-index: var(--t-z-toolbar); }
 .t-sidebar h3 { font-size: 14px; margin-bottom: 20px; color: var(--t-green); border-bottom: 1px dashed var(--t-green); padding-bottom: 10px; }
 .t-sidebar ul { list-style: none; padding: 0; margin: 0; }
 .t-sidebar li { margin-bottom: 5px; }
@@ -661,12 +840,13 @@ html[data-terminal-theme="red"] {
 }
 
 /* --- COMMAND PALETTE --- */
-.t-command-palette { position: fixed; inset: 0; display: none; align-items: flex-start; justify-content: center; background: rgba(0,0,0,0.72); z-index: 99999; padding: 10vh 20px 20px; backdrop-filter: blur(4px); }
+.t-command-palette { position: fixed; inset: 0; display: none; align-items: flex-start; justify-content: center; background: rgba(0,0,0,0.72); z-index: var(--t-z-palette); padding: 10vh 20px 20px; backdrop-filter: blur(4px); }
 .t-command-palette.is-open { display: flex; }
 .t-command-palette-box { width: min(720px, 100%); background: var(--bg-surface); border: 1px solid var(--t-green); box-shadow: 0 0 25px var(--t-shadow-soft); padding: 15px; }
 .t-command-palette-list { list-style: none; margin: 10px 0 0; padding: 0; max-height: 45vh; overflow: auto; border-top: 1px dashed var(--t-green-dim); }
 .t-command-palette-item { display: block; padding: 10px; color: var(--t-green-dim); text-decoration: none; border-bottom: 1px dashed var(--t-green-dim); }
-.t-command-palette-item:hover, .t-command-palette-item:focus { color: var(--t-green); background: rgba(var(--t-accent-rgb), 0.06); }
+.t-command-palette-item:hover, .t-command-palette-item:focus, .t-command-palette-item.active { color: var(--t-green); background: rgba(var(--t-accent-rgb), 0.06); }
+.t-command-palette-empty { padding: 10px; color: var(--t-green-dim); }
 
 /* --- REDUCED MOTION --- */
 @media (prefers-reduced-motion: reduce) {
@@ -679,6 +859,7 @@ html[data-terminal-theme="red"] {
     .t-glow, body.t-crt::after {
         text-shadow: none !important;
     }
+    .t-splash { transition: none; }
 }
 
 /* --- PRINT-FRIENDLY DOCS --- */
@@ -743,4 +924,123 @@ html[data-terminal-theme="red"] {
 .t-bilingual-btn.active .t-lang-alt,
 .t-bilingual-tab.active .t-lang-alt {
     color: inherit;
+}
+/* =========================================
+   CONTAINER QUERIES
+   =========================================
+
+   Every grid in this file so far answers the viewport, not its own box. That
+   works while a component spans the page. It stops working the moment the same
+   component sits in a narrow column: a three-column metric grid inside a 380px
+   card on a 1400px screen still renders three cramped columns, because the
+   viewport is wide. Container queries let the component answer the only width
+   that matters, which is its own.
+
+   Opt-in, never automatic, for two reasons.
+
+   First, turning every container into a query context is a layout change no
+   page asked for. A context is a containing block boundary; that is cheap but
+   not free, and it is the kind of change that should be a decision, not a
+   side effect of upgrading a stylesheet.
+
+   Second, and this is worth writing down because it is easy to get wrong: a
+   query context built from `container-type` behaves differently from one built
+   from `contain`. Measured in Chrome 157, with a `position: fixed` child inside
+   a wrapper offset 300px from the left edge:
+
+     contain: layout                  -> child at x=301 (trapped in the wrapper)
+     contain: paint                   -> child at x=301 (trapped)
+     container-type: inline-size      -> child at x=0   (still viewport-fixed)
+
+   So `container-type: inline-size` did NOT anchor fixed descendants to the
+   wrapper in that browser, even though `contain: layout` does. Anyone tempted
+   to swap one for the other should measure it rather than assume. Because the
+   behaviour may differ across browsers and future versions, and because
+   .t-modal, .t-lightbox, .t-toast-container, .t-sidebar and .t-command-palette
+   are all `position: fixed`, the context stays opt-in: add it to a wrapper you
+   know the contents of.
+
+   The media queries earlier in the file are left untouched. They stay the
+   fallback for browsers without container query support, and for elements that
+   live outside any .t-cq. That means no page changes behaviour until it opts
+   in, and opting in degrades gracefully.
+*/
+
+/* Opt-in query context. Put this on a wrapper you own. */
+.t-cq { container-type: inline-size; }
+
+/* Named variant, for the rare case where a nested context must be targeted
+   explicitly instead of the nearest one. */
+.t-cq-panel { container-type: inline-size; container-name: t-panel; }
+
+/* Two-column grids: side by side only when the box is actually wide enough. */
+@container (min-width: 520px) {
+    .t-grid-2 { grid-template-columns: 1fr 1fr; }
+    .t-action-grid { grid-template-columns: 1fr 1fr; }
+}
+
+/* Below that, one column. This is the rule that fixes the narrow-column case. */
+@container (max-width: 519px) {
+    .t-grid-2,
+    .t-grid-3,
+    .t-action-grid,
+    .t-kv { grid-template-columns: 1fr; }
+    .t-metric-grid { grid-template-columns: 1fr; }
+}
+
+/* Three-column grids step through two on the way up. */
+@container (min-width: 520px) and (max-width: 779px) {
+    .t-grid-3 { grid-template-columns: 1fr 1fr; }
+    .t-metric-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@container (min-width: 780px) {
+    .t-grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+    .t-metric-grid { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* Key-value pairs: stack the key above the value once the box gets tight,
+   because a 120px key column plus a value column stops fitting. */
+@container (min-width: 520px) {
+    .t-kv { grid-template-columns: minmax(120px, 35%) 1fr; }
+}
+
+/* Masonry columns follow the box, not the window. */
+@container (max-width: 479px) {
+    .t-masonry { column-count: 1; }
+}
+
+@container (min-width: 480px) and (max-width: 700px) {
+    .t-masonry { column-count: 2; }
+}
+
+@container (min-width: 701px) {
+    .t-masonry { column-count: 3; }
+}
+
+/* --- NAMED CONTEXT: t-panel ---
+   Same rules for the named variant. Written out rather than shared, because
+   CSS has no way to alias one @container block to two names. */
+@container t-panel (max-width: 519px) {
+    .t-grid-2,
+    .t-grid-3,
+    .t-action-grid,
+    .t-kv,
+    .t-metric-grid { grid-template-columns: 1fr; }
+}
+
+@container t-panel (min-width: 520px) {
+    .t-grid-2 { grid-template-columns: 1fr 1fr; }
+    .t-action-grid { grid-template-columns: 1fr 1fr; }
+    .t-kv { grid-template-columns: minmax(120px, 35%) 1fr; }
+}
+
+@container t-panel (min-width: 520px) and (max-width: 779px) {
+    .t-grid-3 { grid-template-columns: 1fr 1fr; }
+    .t-metric-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@container t-panel (min-width: 780px) {
+    .t-grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+    .t-metric-grid { grid-template-columns: repeat(3, 1fr); }
 }

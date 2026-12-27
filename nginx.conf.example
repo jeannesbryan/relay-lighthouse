@@ -1,0 +1,32 @@
+# Relay Lighthouse — nginx equivalent of the Apache .htaccess rules.
+# Drop this into the server block that hosts the hub, then reload nginx.
+
+location ~* ^/(data|core)/ {
+    deny all;
+    return 404;
+}
+
+location ~* \.(sqlite|sqlite3|sqlite-wal|sqlite-shm|db|db-wal|db-shm)$ {
+    deny all;
+    return 404;
+}
+
+location ~ /\. {
+    deny all;
+    return 404;
+}
+
+location = /lighthouse_config.php {
+    deny all;
+    return 404;
+}
+
+location = /setup_lighthouse.php {
+    deny all;
+    return 404;
+}
+
+# Optional HTTPS redirect. Enable once the certificate is in place.
+# if ($scheme != "https") {
+#     return 301 https://$host$request_uri;
+# }
